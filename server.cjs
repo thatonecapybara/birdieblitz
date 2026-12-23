@@ -56,7 +56,7 @@ function score(r){
  try{for(const [u,v] of [[a,d],[b,-d]])db.prepare('UPDATE profile SET rating=max(0,rating+?),games=games+1 WHERE id=?').run(v,u.id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
  r.rated=true
 }
-function reset(r){r.turn=r.hi%r.members.length;for(let u of r.members)Object.assign(u,{st:0,pos:null,done:false})}
+function reset(r){r.turn=((r.first||0)+r.hi)%r.members.length;for(let u of r.members)Object.assign(u,{st:0,pos:null,done:false})}
 function step(r,q){
  let u=r.members[r.turn],h=courses[r.ci].holes[r.hi];
  let result=q?hit({...h,wind:{s:Math.min(16,Math.max(0,h.wind.s+1.8*Math.sin(u.st*1.93))),a:h.wind.a+.29*Math.sin(u.st*2.4)}},u.pos,q):null;
@@ -115,7 +115,31 @@ function api(x,id){
  if(!db.prepare('UPDATE profile SET data=?,rev=rev+1 WHERE id=? AND rev=?').run(JSON.stringify(x.data),id,x.rev).changes)bad('Newer save found. Sign in again.');
  return {rev:x.rev+1}
  }
+ if(action==='queue'){
+ if(!profile)bad('Sign in to play ranked.');
+ let waiting=[];
+ for(const [k,v] of rooms){
+ if(!v.ranked||v.end)continue;
+ if(!v.started&&(!v.members.length||Date.now()-v.members[0].last>12000)){rooms.delete(k);continue}
+ if(v.members.some(m=>m.id===id))bad('Already playing or searching in another tab.');
+ if(!v.started&&v.members.length===1)waiting.push(k)
+ }
+ const u={id,name:clean(x.name),eq:x.eq,avatar:x.avatar,token:token(),score:0,card:[],last:Date.now()};
+ if(waiting.length){
+ code=waiting[crypto.randomInt(waiting.length)];
+ const room=rooms.get(code);
+ if(room.members[0].name===u.name)u.name=u.name.slice(0,10)+' P2';
+ room.members.push(u);room.started=true;room.since=Date.now();reset(room);room.turn=crypto.randomInt(2);
+ room.first=room.turn
+ }else{
+ if(rooms.size>=400)bad('Server busy');
+ code=token();rooms.set(code,{created:Date.now(),members:[u],ci:crypto.randomInt(4),count:3,ranked:true,log:[],hi:0})
+ }
+ return {token:u.token,code}
+ }
  let r=rooms.get(code);
+ if((action==='create'||action==='join')&&(x.ranked||r?.ranked))bad('Use ranked matchmaking.');
+ if(r?.ranked&&['config','start'].includes(action))bad('Automatic matches only.');
  if(action==='create'||action==='join'){
  if(action==='create'){
  if(rooms.size>=400)bad('Server busy');
@@ -139,7 +163,7 @@ function api(x,id){
  if(action==='start'){if(r.members.length<2)bad('Invite another player first');r.started=true;r.since=Date.now();reset(r)}
  }
  if(action==='shot'&&r.started&&!r.end&&seat===r.turn&&x.seq===r.log.length&&x.q){step(r,x.q);tick(r)}
- return {seat,started:r.started,ci:r.ci,count:r.count,ranked:r.ranked,forfeit:r.forfeit,rating:r.ranked&&r.end?get(u.id).rating:undefined,members:r.members.map(({name,eq,avatar,left})=>({name,eq,avatar,left})),event:r.log[x.seq|0],seq:x.seq|0}
+ return {seat,first:r.first,started:r.started,ci:r.ci,count:r.count,ranked:r.ranked,forfeit:r.forfeit,rating:r.ranked&&r.end?get(u.id).rating:undefined,members:r.members.map(({name,eq,avatar,left})=>({name,eq,avatar,left})),event:r.log[x.seq|0],seq:x.seq|0}
 }
 http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');

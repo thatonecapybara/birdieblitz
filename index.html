@@ -395,7 +395,10 @@ body{font-synthesis:none}
 .pro{display:flex;align-items:center;gap:20px;text-align:left}.pro canvas{width:56px;image-rendering:pixelated}.pro.picked{border-color:var(--y);color:var(--y)}
 #app.lobby .roster div{font-size:10px}
 @media(max-width:550px){#app.lobby .roster div{font-size:8px;padding:6px}.book div{font-size:8px}.roster div{overflow-wrap:anywhere}#app .localName{font-size:12px}}
-.signin{max-width:420px}.signin h1{font:26px F;text-transform:none;text-shadow:none}.signin label,.signin input,.signin .btn{font:16px/1.45 F;text-transform:none;letter-spacing:0}.signin input{margin-top:6px;user-select:text}.signin .btn{justify-content:center;text-decoration:none}#loginError{color:#ffc886}#loginError:empty{display:none}</style></head><body>
+.signin{max-width:420px}.signin h1{font:26px F;text-transform:none;text-shadow:none}.signin label,.signin input,.signin .btn{font:16px/1.45 F;text-transform:none;letter-spacing:0}.signin input{margin-top:6px;user-select:text}.signin .btn{justify-content:center;text-decoration:none}#loginError{color:#ffc886}#loginError:empty{display:none}#app.home footer .btn{font:clamp(8px,1vw,13px) P;padding:0 12px;min-height:0;height:min(40px,5.8vh);text-shadow:none;filter:none;white-space:nowrap}
+@media(max-width:390px){#app.home footer .btn{padding:0 7px}}
+.queue7{text-align:center}.queue7 h2{font-size:17px}.queue7 .meter{width:90%;margin:8px auto}.queue7 i{animation:seek7 1.1s linear infinite alternate;width:36%;background:#35ffcf}@keyframes seek7{to{transform:translateX(178%)}}
+</style></head><body>
 <section id="field" hidden><canvas id="c"></canvas><canvas id="guide"></canvas>
 <div id="intro7"></div><button hidden id="start7" data-do="start7">PRESS START</button><button hidden class="btn" id="skip7" data-do="skip7">REPLAY • SKIP</button><div id="hud"><div class="plate" id="info"></div><div class="plate" id="turn"></div>
 <div class="plate inline" id="wind"></div><canvas id="mc" width="128" height="256"></canvas>
@@ -1651,14 +1654,14 @@ function simulate(q){
 function startGame(config,players){
  if(!ensureWorld())return;
  if(players.length===2&&players[0].name===players[1].name){players[0].name=players[0].name.slice(0,10)+' P1';players[1].name=players[1].name.slice(0,10)+' P2'}
- S={ph:'loading',players:players.map(p=>({...p,card:[],score:0,st:0})),co:COURSES[config.ci],list:config.holes,hi:0,turn:0,seq:0,xp:0,coins:0,ctp:!!config.ctp,points:0,paused:false,demo:config.demo,practice:config.practice,daily:config.daily,day:dayID(),shots:0,hits:0};
+ S={ph:'loading',first:config.first||0,players:players.map(p=>({...p,card:[],score:0,st:0})),co:COURSES[config.ci],list:config.holes,hi:0,turn:0,seq:0,xp:0,coins:0,ctp:!!config.ctp,points:0,paused:false,demo:config.demo,practice:config.practice,daily:config.daily,day:dayID(),shots:0,hits:0};
  page='game';$('app').hidden=true;$('field').hidden=false;$('modal').hidden=true;world.show();hole();
 }
 function hole(){
  const raw=S.co.holes[S.list[S.hi]];
  S.weather=S.practice?0:realWeather(COURSES.indexOf(S.co),raw.i);
  S.h=S.practice?rangeHole():{...raw,wind:{...raw.wind}};cueHole();for(let p of S.players){p.st=0;p.done=false;p.pos=restPos(0,0)}
- S.turn=S.hi%S.players.length;turn(true)
+ S.turn=(S.hi+S.first)%S.players.length;turn(true)
 }
 function turn(rebuild=false){
  S.replayed=S.replaying=false;$('skip7').hidden=true;
@@ -1975,8 +1978,8 @@ async function clubRoom(host,ranked=false){
  let code=host?'':$('code').value.trim().toUpperCase();
  busy=true;disconnect();
  try{
- let r=await remote(host?'create':'join',{...user(),code,ranked});
- if(page!=='online')return;
+ let r=await remote(ranked?'queue':host?'create':'join',{...user(),code,ranked});
+ if(page!=='online'){remote('leave',r).catch(()=>{});return}
  const n=net={tour:true,code:r.code,seat:0,queue:[]};
  const request=(a,opts={})=>remote(a,{token:r.token,code:r.code,seq:page==='game'?S.seq:0,...opts});
  n.leave=()=>request('leave').catch(()=>{});
@@ -1996,9 +1999,9 @@ async function clubRoom(host,ranked=false){
  if(page!=='game'){
  ci=d.ci;count=d.count;
  if(d.started){
- startGame(config(),d.members.map(u=>({name:clean(u.name),eq:loadout(u.eq),avatar:heroIndex(u.avatar)})))
+ startGame({...config(),first:d.first||0},d.members.map(u=>({name:clean(u.name),eq:loadout(u.eq),avatar:heroIndex(u.avatar)})))
  }else{
- let stamp=JSON.stringify([d.members,d.seat,d.ci,d.count]);if(stamp!==n.stamp){n.stamp=stamp;lobby(n,d)}
+ if(n.ranked){if(page!=='search'){page='search';main.innerHTML=panel('Ranked 1v1','<div class="stack queue7"><h2>Finding opponent</h2><div class="meter"><i></i></div><p>Waiting for another player to choose Ranked. Your three-hole match starts automatically.</p></div>'+btn('online','Cancel search'),'Online • Random course')} }else{let stamp=JSON.stringify([d.members,d.seat,d.ci,d.count]);if(stamp!==n.stamp){n.stamp=stamp;lobby(n,d)}}
  }}
  if(page==='game'&&S.seq===d.seq&&d.event&&['aim','pending','accuracy','power'].includes(S.ph)){
  n.event=d.event;
@@ -2207,6 +2210,10 @@ function bar(){
  nav.innerHTML='<button class="brand" aria-label="Home" data-do="home">'+badge+'</button>'+[['home','Play','play'],['pass','Blitz Pass','pass'],['shop','Pro Shop','shop']].map(([v,t,i])=>'<button class="tab '+((page===v||v==='home'&&!['shop','pass'].includes(page))?'sel':'')+'" data-do="'+v+'">'+icon(i)+t+'</button>').join('')+'<div class="push pill">'+coin+' '+SV.coins+'</div><button class="icon hideXs" data-do="audio" aria-label="Toggle sound">'+icon(SV.mute?'mute':'sound')+'</button><button aria-label="Settings" class="icon" data-do="settings">'+icon('settings')+'</button>';
  foot.hidden=page!=='home';
  foot.innerHTML='<button class="inline" data-do="settings">'+icon('people')+' '+SV.name+'</button><b class="micro">LV '+pad(1+Math.floor(SV.xp/100))+'</b><div class="meter"><i style="width:'+SV.xp%100+'%"></i></div><span class="small hideXs">'+SV.xp%100+' / 100 XP</span><button class="inline push" data-do="help">'+icon('help')+' How to play</button>'
+ if(hosted&&page==='home'){
+ if(!profile7)foot.innerHTML=btn('signup','Create account','gold')+btn('account','Sign in')+'<button class="push inline" data-do="help">'+icon('help')+' Help</button>';
+ else foot.firstElementChild.dataset.do='account'
+ }
 }
 function panel(title,body,tag='BIRDIE BLITZ',wide=false){
  return '<section class="stack panel '+(wide?'wide':'')+'"><div class="micro">'+tag+'</div><h1>'+title+'</h1>'+body+'</section>'
@@ -2262,7 +2269,7 @@ function view(v,msg){
  main.innerHTML=panel('Course select',(local?'<div class="row">'+[2,3,4,5,6,7,8].map(i=>btn('p'+i,i,'grow '+(i===localCount?'on':''))).join('')+'</div><div class="row">'+Array.from({length:localCount},(_,i)=>'<input class="grow localName" aria-label="Player '+(i+1)+'" id="player'+i+'" maxlength="13" value="'+(i?'Player '+(i+1):SV.name)+'">').join('')+'</div>':'')+options()+btn('go','Tee off '+icon('next'),'gold')+(!local?btn('ctp','Closest to pin · 4 shots','teal'):'')+back,local?'Local play':'Solo tour')
  }
  if(v==='online')main.innerHTML=panel(lan?'Online 1v1':'Online • 2-8','<p>Set a name in Settings. Keep every tab open for the entire round. Create a room and send your friend the six-character code.</p><div id="room" class="stack">'+btn('create','Create room','gold')+'<div class="inline"><input id="code" autocomplete="off" placeholder="Room code" maxlength="6">'+btn('join','Join','teal')+'</div></div><div id="status" role="status"></div><div class="sep stack"><div class="micro">Direct link • 1v1</div><p>If the room service is blocked, exchange an invite and reply privately. Direct connections can reveal your IP address to your opponent.</p><div class="inline">'+btn('send','Host direct','grow')+btn('receive','Join direct','grow')+'</div></div>'+back,(lan?'Wi-Fi match · ':'Private match · ')+SV.name);
- if(v==='online'&&hosted)main.innerHTML=panel('Online play','<div class="micro">'+SV.name+' • '+(profile7?rank(profile7.rating)+' '+profile7.rating:'GUEST')+'</div>'+btn('create','Private lobby • 2-8','gold')+btn('ranked','Ranked 1v1 • 3 holes','teal')+'<div class="inline"><input id="code" maxlength="6" placeholder="Room code">'+btn('join','Join')+'</div>'+(profile7?btn('account','My account'):'<div class="inline">'+btn('signup','Create account','grow')+btn('account','Sign in','grow')+'</div>')+back,'Stroke play • lowest score wins');
+ if(v==='online'&&hosted)main.innerHTML=panel('Online play','<div class="micro">'+SV.name+' • '+(profile7?rank(profile7.rating)+' '+profile7.rating:'GUEST')+'</div>'+btn('ranked','Ranked 1v1 • Find match','gold')+'<div class="micro">Private play • Friends only</div>'+btn('create','Create lobby • 2-8','teal')+'<div class="inline"><input id="code" maxlength="6" placeholder="Room code">'+btn('join','Join')+'</div>'+(profile7?btn('account','My account'):'<div class="inline">'+btn('signup','Create account','grow')+btn('account','Sign in','grow')+'</div>')+back,'Stroke play • lowest score wins');
  if(v==='online'&&lan){main.querySelector('.sep').remove();main.querySelector('p').textContent='Both players open this host address on the same Wi-Fi. Create a room and share the six-character code.'}
  if(v==='lobby')main.innerHTML=panel(net.seat?'Match lobby':'Course select','<div class="inline"><h3>'+SV.name+'</h3><b>VS</b><h3>'+net.opp.name+'</h3></div>'+(net.seat?'<div>'+COURSES[ci].name+' · '+count+'H</div><p>Waiting for the host to start.</p>':options()+btn('begin','Start 1v1','gold'))+btn('home','Leave room'),(net.local?'Linked tabs · ':'Connected · ')+net.code);
  if(v==='lost')main.innerHTML=panel('Match closed','<p>'+msg+'</p>'+btn('online','New match','gold')+back);
@@ -2419,6 +2426,7 @@ addEventListener('keydown',e=>{
  if(page!=='game'&&main.querySelector('.tracks')&&['arrowright','arrowleft','arrowup','arrowdown'].includes(k)&&!e.target.closest('nav,footer')){
  e.preventDefault();let step=k==='arrowleft'?-1:k==='arrowright'?1:(innerWidth<=640?2:1)*(k==='arrowdown'?1:-1);
  let dest=main.querySelectorAll('.track')[(ci+step+4)%4];dest.click();dest.focus();return}
+ if(page==='home'&&e.target.closest('footer')&&['enter',' '].includes(k))return;
  if(page==='home'&&['arrowup','arrowdown','w','s','enter',' '].includes(k)&&(!e.target.closest('nav,footer')||k!=='enter')){
  e.preventDefault();if(k==='enter'||k===' '){if(!e.repeat)main.querySelector('.current').click()}else{choose(focusIndex+(['w','arrowup'].includes(k)?-1:1));SFX.tick()}return}
  if(page==='game'&&k==='r'&&S.replaying){endReel();return}
