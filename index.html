@@ -395,7 +395,7 @@ body{font-synthesis:none}
 .pro{display:flex;align-items:center;gap:20px;text-align:left}.pro canvas{width:56px;image-rendering:pixelated}.pro.picked{border-color:var(--y);color:var(--y)}
 #app.lobby .roster div{font-size:10px}
 @media(max-width:550px){#app.lobby .roster div{font-size:8px;padding:6px}.book div{font-size:8px}.roster div{overflow-wrap:anywhere}#app .localName{font-size:12px}}
-</style></head><body>
+.signin{max-width:420px}.signin h1{font:26px F;text-transform:none;text-shadow:none}.signin label,.signin input,.signin .btn{font:16px/1.45 F;text-transform:none;letter-spacing:0}.signin input{margin-top:6px;user-select:text}.signin .btn{justify-content:center;text-decoration:none}#loginError{color:#ffc886}#loginError:empty{display:none}</style></head><body>
 <section id="field" hidden><canvas id="c"></canvas><canvas id="guide"></canvas>
 <div id="intro7"></div><button hidden id="start7" data-do="start7">PRESS START</button><button hidden class="btn" id="skip7" data-do="skip7">REPLAY • SKIP</button><div id="hud"><div class="plate" id="info"></div><div class="plate" id="turn"></div>
 <div class="plate inline" id="wind"></div><canvas id="mc" width="128" height="256"></canvas>
@@ -1951,23 +1951,19 @@ function storeTour(){
  try{localStorage.setItem(profile7?'bb_member':'bb_sv',JSON.stringify(SV))}catch{}
  if(!profile7)return;
  let data=JSON.parse(JSON.stringify(SV)),c=profile7;
- uploads=uploads.then(async()=>{if(c===profile7)c.rev=(await remote('save',{data,rev:c.rev,key:c.key})).rev}).catch(e=>toast('Cloud save failed • '+e.message))
+ uploads=uploads.then(async()=>{if(c===profile7)c.rev=(await remote('save',{data,rev:c.rev})).rev}).catch(e=>toast('Cloud save failed • '+e.message))
 }
-async function auth(action,key){
- if(busy)return;busy=true;
- try{
- await uploads;
- const c=await remote(action,{key,data:SV});
- if(!c.data||!c.data.eq||!Array.isArray(c.data.own)||!Array.isArray(c.data.claimed)||![c.data.xp,c.data.coins,c.data.holes,c.data.wins].every(Number.isSafeInteger))throw Error('Invalid save');
- SV=c.data;SV.name=clean(SV.name);SV.eq=loadout(SV.eq);profile7=c;musicOn=!!SV.music;
- localStorage.setItem('bb_key',c.key);
- if(page==='account')accountPage(action==='register');else if(page==='online')view('online');else bar()
- }catch(e){toast(e.message)}finally{busy=false}
-}
-function accountPage(show=false){
+let googleEnabled=false;
+function accountPage(create=false){
  view('account');
- main.innerHTML=panel('Tour account',profile7?'<h2>'+SV.name+'</h2><b>'+rank(profile7.rating)+' • '+profile7.rating+' • '+profile7.games+' ranked games</b><p>Save your private key to play on another device. Anyone with it can access your golfer. Sign out before switching devices.</p>'+(show?'<input id="secret" readonly value="'+profile7.key+'">'+btn('secretCopy','Copy private key'):btn('reveal','Show private key'))+btn('logout','Sign out'):btn('register','Save this golfer online','gold')+'<p>Already registered? Paste your private key to load your golfer.</p><input type="password" id="secret" placeholder="Private key">'+btn('login','Sign in'), 'CROSS-DEVICE SAVE');
- main.firstChild.insertAdjacentHTML('beforeend',btn('home','Back'))
+ if(profile7){main.innerHTML=panel('My account','<h2>'+clean(SV.name)+'</h2><b>'+rank(profile7.rating)+' • '+profile7.rating+'</b>'+btn('logout','Sign out')+btn('home','Back'),'Birdie Blitz');return}
+ const title=create?'Create account':'Sign in';
+ main.innerHTML='<section class="panel stack signin"><h1>'+title+'</h1><form class="stack" id="loginForm"><label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="13" pattern="[a-zA-Z0-9_]{3,13}" placeholder="Username"></label><label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required minlength="8" maxlength="128" placeholder="At least 8 characters"></label><div role="alert" id="loginError"></div><button class="btn gold" type="submit">'+title+'</button></form>'+(googleEnabled?'<a class="btn" href="/auth/google">Sign in with Google</a>':'')+btn(create?'account':'signup',create?'Already registered? Sign in':'Create account')+btn('home','Back')+'</section>';
+ $('loginForm').onsubmit=async e=>{
+ e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;
+ try{await remote(create?'signup':'signin',Object.fromEntries(new FormData(f)));location.replace('/')}
+ catch(err){b.disabled=false;if($('loginError'))$('loginError').textContent=err.message}
+ }
 }
 function lobby(n,d){
  page='lobby';$('app').className=page;bar();
@@ -1979,7 +1975,7 @@ async function clubRoom(host,ranked=false){
  let code=host?'':$('code').value.trim().toUpperCase();
  busy=true;disconnect();
  try{
- let r=await remote(host?'create':'join',{...user(),code,ranked,key:profile7?.key});
+ let r=await remote(host?'create':'join',{...user(),code,ranked});
  if(page!=='online')return;
  const n=net={tour:true,code:r.code,seat:0,queue:[]};
  const request=(a,opts={})=>remote(a,{token:r.token,code:r.code,seq:page==='game'?S.seq:0,...opts});
@@ -2266,7 +2262,7 @@ function view(v,msg){
  main.innerHTML=panel('Course select',(local?'<div class="row">'+[2,3,4,5,6,7,8].map(i=>btn('p'+i,i,'grow '+(i===localCount?'on':''))).join('')+'</div><div class="row">'+Array.from({length:localCount},(_,i)=>'<input class="grow localName" aria-label="Player '+(i+1)+'" id="player'+i+'" maxlength="13" value="'+(i?'Player '+(i+1):SV.name)+'">').join('')+'</div>':'')+options()+btn('go','Tee off '+icon('next'),'gold')+(!local?btn('ctp','Closest to pin · 4 shots','teal'):'')+back,local?'Local play':'Solo tour')
  }
  if(v==='online')main.innerHTML=panel(lan?'Online 1v1':'Online • 2-8','<p>Set a name in Settings. Keep every tab open for the entire round. Create a room and send your friend the six-character code.</p><div id="room" class="stack">'+btn('create','Create room','gold')+'<div class="inline"><input id="code" autocomplete="off" placeholder="Room code" maxlength="6">'+btn('join','Join','teal')+'</div></div><div id="status" role="status"></div><div class="sep stack"><div class="micro">Direct link • 1v1</div><p>If the room service is blocked, exchange an invite and reply privately. Direct connections can reveal your IP address to your opponent.</p><div class="inline">'+btn('send','Host direct','grow')+btn('receive','Join direct','grow')+'</div></div>'+back,(lan?'Wi-Fi match · ':'Private match · ')+SV.name);
- if(v==='online'&&hosted)main.innerHTML=panel('Online play','<div class="micro">'+SV.name+' • '+(profile7?rank(profile7.rating)+' '+profile7.rating:'GUEST')+'</div>'+btn('create','Private lobby • 2-8','gold')+btn('ranked','Ranked 1v1 • 3 holes','teal')+'<div class="inline"><input id="code" maxlength="6" placeholder="Room code">'+btn('join','Join')+'</div>'+btn('account','Tour account')+back,'Stroke play • lowest score wins');
+ if(v==='online'&&hosted)main.innerHTML=panel('Online play','<div class="micro">'+SV.name+' • '+(profile7?rank(profile7.rating)+' '+profile7.rating:'GUEST')+'</div>'+btn('create','Private lobby • 2-8','gold')+btn('ranked','Ranked 1v1 • 3 holes','teal')+'<div class="inline"><input id="code" maxlength="6" placeholder="Room code">'+btn('join','Join')+'</div>'+(profile7?btn('account','My account'):'<div class="inline">'+btn('signup','Create account','grow')+btn('account','Sign in','grow')+'</div>')+back,'Stroke play • lowest score wins');
  if(v==='online'&&lan){main.querySelector('.sep').remove();main.querySelector('p').textContent='Both players open this host address on the same Wi-Fi. Create a room and share the six-character code.'}
  if(v==='lobby')main.innerHTML=panel(net.seat?'Match lobby':'Course select','<div class="inline"><h3>'+SV.name+'</h3><b>VS</b><h3>'+net.opp.name+'</h3></div>'+(net.seat?'<div>'+COURSES[ci].name+' · '+count+'H</div><p>Waiting for the host to start.</p>':options()+btn('begin','Start 1v1','gold'))+btn('home','Leave room'),(net.local?'Linked tabs · ':'Connected · ')+net.code);
  if(v==='lost')main.innerHTML=panel('Match closed','<p>'+msg+'</p>'+btn('online','New match','gold')+back);
@@ -2369,10 +2365,8 @@ document.addEventListener('click',async e=>{
  if(a==='skip7')return endReel();
  if(a==='arcade')return arcade();
  if(a==='account')return accountPage();
- if(a==='reveal')return accountPage(true);
- if(a==='secretCopy'){try{await navigator.clipboard.writeText(profile7.key);toast('Key copied')}catch{$('secret').select()}return}
- if(a==='register'||a==='login')return auth(a,$('secret')?.value.trim());
- if(a==='logout'){await uploads;localStorage.removeItem('bb_key');localStorage.removeItem('bb_member');location.reload();return}
+ if(a==='signup')return accountPage(true);
+ if(a==='logout'){await uploads;if(hosted)await fetch('/auth/logout',{method:'POST'});localStorage.removeItem('bb_key');localStorage.removeItem('bb_member');location.reload();return}
  if(a==='voice'||a==='replays'){let oldName=$('name').value;let k=a==='voice'?'quiet':'noReplay';SV[k]=!SV[k];sv();view('settings');$('name').value=oldName;return}
  if(a==='master')return mastery();
  if(a==='roster')return roster();
@@ -2449,7 +2443,14 @@ $('c').onlostpointercapture=()=>mouse=null;
 $('c').onwheel=e=>{if(page==='game'&&aiming())S.zoom=clamp(S.zoom+e.deltaY*.001,.85,1.6)};
 bindBall();
 view('home');requestAnimationFrame(loop);
- try{if(hosted&&localStorage.getItem('bb_key'))auth('login',localStorage.getItem('bb_key'))}catch{}
+ if(hosted){(async()=>{
+ try{
+ const d=await (await fetch('/auth/session',{cache:'no-store'})).json();
+ googleEnabled=!!d.ready;if(d.data){profile7=d;SV=d.data;SV.name=clean(SV.name);SV.eq=loadout(SV.eq);bar();if(page==='online')view('online')}
+ localStorage.removeItem('bb_key');
+ if(new URLSearchParams(location.search).has('google_error')){toast('Google sign-in failed. Please try again.');history.replaceState({},'','/')}
+ }catch{}
+ })()}
 for(let a of ['left','right']){
  let e=document.querySelector('[data-do='+a+']'),id=a==='left'?'a':'d';
  e.onpointerdown=ev=>{if(S.ph!=='aim')return;e.setPointerCapture(ev.pointerId);keys[id]=1};
